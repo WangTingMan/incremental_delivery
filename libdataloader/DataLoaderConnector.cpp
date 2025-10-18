@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 #define LOG_TAG "incfs-dataloaderconnector"
+#define DO_NOT_DEFINE_TIME_VAL
 
 #include <android-base/logging.h>
 #include <fcntl.h>
@@ -23,6 +24,7 @@
 #include <sys/stat.h>
 #include <utils/Looper.h>
 
+#include <filesystem>
 #include <thread>
 #include <unordered_map>
 
@@ -31,6 +33,17 @@
 #include "dataloader.h"
 #include "incfs.h"
 #include "path.h"
+
+#include <corecrt_io.h>
+#include <windows.h>
+
+#ifdef ERROR
+#undef ERROR
+#endif
+
+#ifndef F_DUPFD_CLOEXEC
+#define F_DUPFD_CLOEXEC 1030
+#endif
 
 namespace {
 
@@ -589,6 +602,31 @@ static int onLogLooperEvent(int fd, int events, void* data) {
     return dataLoaderConnector->onLogLooperEvent(globals().pageReads, globals().pageReadsWithUid);
 }
 
+#ifdef _WIN32
+int dup_with_cloexec(int fd) {
+    int new_fd = _dup(fd);
+    if (new_fd == -1) {
+        ALOGE("cannot dup fd: %d", fd);
+        return -1;
+    }
+
+    HANDLE h = (HANDLE)_get_osfhandle(new_fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        ALOGE("cannot get handle for fd: %d", fd);
+        _close(new_fd);
+        return -1;
+    }
+
+    if (!SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0)) {
+        ALOGE("cannot set handle: %d", fd);
+        _close(new_fd);
+        return -1;
+    }
+
+    return new_fd;
+}
+#endif
+
 static int createFdFromManaged(JNIEnv* env, jobject pfd) {
     if (!pfd) {
         return -1;
@@ -596,7 +634,11 @@ static int createFdFromManaged(JNIEnv* env, jobject pfd) {
 
     const auto& jni = jniIds(env);
     auto managedFd = env->CallObjectMethod(pfd, jni.parcelFileDescriptorGetFileDescriptor);
+#ifdef _MSC_VER
+    return dup_with_cloexec(jniGetFDFromFileDescriptor(env, managedFd));
+#else
     return fcntl(jniGetFDFromFileDescriptor(env, managedFd), F_DUPFD_CLOEXEC, 0);
+#endif
 }
 
 static jobject createServiceConnector(JNIEnv* env, jobject managedControl) {
@@ -685,7 +727,16 @@ static std::string pathFromFd(int fd) {
     auto bufSize = st.st_size;
     for (;;) {
         res.resize(bufSize + 1, '\0');
+#ifdef _MSC_VER
+        std::error_code err_code;
+        std::filesystem::path symlink_path(fdNameBuffer);
+        std::filesystem::path actual_path = std::filesystem::read_symlink(symlink_path, err_code);
+        std::filesystem::path absolute_path = std::filesystem::absolute(actual_path, err_code);
+        res = absolute_path.string();
+        auto size = res.size();
+#else
         auto size = ::readlink(fdNameBuffer, &res[0], res.size());
+#endif
         if (size < 0) {
             return {};
         }

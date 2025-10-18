@@ -27,11 +27,19 @@
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <android-base/unique_fd.h>
+#if __has_include(<dirent.h>)
 #include <dirent.h>
+#endif
+#if __has_include(<utils/direct.h>)
+#include <utils/direct.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
+#if __has_include(<libgen.h>)
 #include <libgen.h>
+#endif
 #include <openssl/sha.h>
+#ifndef _MSC_VER
 #include <selinux/android.h>
 #include <selinux/selinux.h>
 #include <sys/inotify.h>
@@ -42,7 +50,8 @@
 #include <sys/types.h>
 #include <sys/vfs.h>
 #include <sys/xattr.h>
-#include <unistd.h>
+#include <unistd.h> 
+#endif
 
 #include <charconv>
 #include <chrono>
@@ -58,6 +67,32 @@ using namespace std::literals;
 using namespace android::incfs;
 using namespace android::sysprop;
 namespace ab = android::base;
+
+#ifndef INCFS_PENDING_READS_FILENAME
+#define INCFS_PENDING_READS_FILENAME ".pending_reads"
+#define INCFS_INDEX_NAME ".index"
+#define INCFS_NAME "incremental-fs"
+#define INCFS_SIGNATURE_VERSION 2
+#define INCFS_MAX_HASH_SIZE 32
+#define INCFS_MAGIC_NUMBER (0x5346434e49ul & ULONG_MAX)
+#define INCFS_LOG_FILENAME ".log"
+#define INCFS_BLOCKS_WRITTEN_FILENAME ".blocks_written"
+#define INCFS_INCOMPLETE_NAME ".incomplete"
+#endif
+
+#ifndef SELINUX_ANDROID_RESTORECON_FORCE
+#define SELINUX_ANDROID_RESTORECON_FORCE    8
+#endif
+
+#define INCFS_IOCTL_BASE_CODE 'g'
+#define INCFS_IOC_CREATE_FILE _IOWR(INCFS_IOCTL_BASE_CODE, 30, struct incfs_new_file_args)
+#define INCFS_IOC_GET_LAST_READ_ERROR _IOW(INCFS_IOCTL_BASE_CODE, 39, struct incfs_get_last_read_error_args)
+#define INCFS_IOC_CREATE_MAPPED_FILE _IOWR(INCFS_IOCTL_BASE_CODE, 35, struct incfs_create_mapped_file_args)
+
+enum incfs_hash_tree_algorithm {
+    INCFS_HASH_TREE_NONE = 0,
+    INCFS_HASH_TREE_SHA256 = 1
+};
 
 namespace android::incfs {
 extern const size_t kPageSize = getpagesize();

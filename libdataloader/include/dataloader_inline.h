@@ -17,6 +17,10 @@
 
 #include "dataloader.h"
 
+#ifndef INCFS_MAX_FILE_ATTR_SIZE
+#define INCFS_MAX_FILE_ATTR_SIZE 512 
+#endif
+
 namespace android::dataloader {
 namespace details {
 

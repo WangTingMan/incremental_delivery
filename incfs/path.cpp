@@ -18,14 +18,21 @@
 
 #include <android-base/logging.h>
 
+#include <filesystem>
 #include <memory>
 
-#include <dirent.h>
+#include <utils/direct.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#if __has_include(<unistd.h>)
 #include <unistd.h>
+#endif
+
+#include <direct.h>
+
+#include <cutils/cutils_export.h>
 
 using namespace std::literals;
 
@@ -140,7 +147,16 @@ std::string readlink(std::string_view path) {
     auto bufSize = 256;
     for (;;) {
         res.resize(bufSize - 1, '\0');
+#ifdef _MSC_VER
+        std::error_code err_code;
+        std::filesystem::path symlink_path(cPath.get());
+        std::filesystem::path actual_path = std::filesystem::read_symlink(symlink_path, err_code);
+        std::filesystem::path absolute_path = std::filesystem::absolute(actual_path, err_code);
+        res = absolute_path.string();
+        auto size = res.size();
+#else
         auto size = ::readlink(cPath, &res[0], res.size());
+#endif
         if (size < 0) {
             PLOG(ERROR) << "readlink failed for " << path;
             return {};

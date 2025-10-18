@@ -20,7 +20,21 @@
 #include <optional>
 #include <string>
 
+#include <utils/direct.h>
+
 #include "incfs.h"
+
+#ifdef _WIN32
+#define XATTR_USER_PREFIX "user."
+#define INCFS_XATTR_ID_NAME (XATTR_USER_PREFIX "incfs.id")
+#define INCFS_XATTR_SIZE_NAME (XATTR_USER_PREFIX "incfs.size")
+#define INCFS_XATTR_METADATA_NAME (XATTR_USER_PREFIX "incfs.metadata")
+#define INCFS_MAX_SIGNATURE_SIZE 8096
+#endif
+
+#ifndef INCFS_MAX_FILE_ATTR_SIZE
+#define INCFS_MAX_FILE_ATTR_SIZE 512 
+#endif
 
 namespace android::incfs {
 

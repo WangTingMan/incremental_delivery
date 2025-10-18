@@ -17,12 +17,18 @@
 #ifndef ANDROID_INCREMENTAL_FILE_SYSTEM_NDK_H
 #define ANDROID_INCREMENTAL_FILE_SYSTEM_NDK_H
 
+#if __has_include(<linux/incrementalfs.h>)
 #include <linux/incrementalfs.h>
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#if __has_include(<sys/cdefs.h>)
 #include <sys/cdefs.h>
+#endif
+
+#include <cutils/cutils_export.h>
 
 __BEGIN_DECLS
 

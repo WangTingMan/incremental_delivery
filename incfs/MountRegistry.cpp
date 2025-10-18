@@ -19,7 +19,9 @@
 #include "MountRegistry.h"
 
 #include <android-base/logging.h>
+#if __has_include(<poll.h>)
 #include <poll.h>
+#endif
 #include <stdlib.h>
 
 #include <charconv>
@@ -29,6 +31,10 @@
 #include "incfs.h"
 #include "path.h"
 #include "split.h"
+
+#ifndef INCFS_NAME
+#define INCFS_NAME "incremental-fs" 
+#endif
 
 using namespace std::literals;
 
@@ -201,6 +207,10 @@ void MountRegistry::Mounts::removeBind(std::string_view what) {
     binds.pop_back();
 }
 
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0x00
+#endif
+
 MountRegistry::MountRegistry(std::string_view filesystem)
       : mFilesystem(filesystem.empty() ? INCFS_NAME : filesystem),
         mMountInfo(::open("/proc/self/mountinfo", O_RDONLY | O_CLOEXEC)) {
@@ -245,6 +255,11 @@ void MountRegistry::reload() {
 }
 
 std::unique_lock<std::mutex> MountRegistry::ensureUpToDate() {
+#ifdef _MSC_VER
+    LOG(ERROR) << "No implementation...";
+    std::unique_lock lock(mDataMutex);
+    return lock;
+#else
     pollfd pfd = {.fd = mMountInfo.get(), .events = POLLERR | POLLPRI};
     const auto res = TEMP_FAILURE_RETRY(poll(&pfd, 1, 0));
     if (res == 0) {
@@ -256,7 +271,20 @@ std::unique_lock<std::mutex> MountRegistry::ensureUpToDate() {
     std::unique_lock lock(mDataMutex);
     mMounts.loadFrom(mMountInfo, mFilesystem);
     return lock;
+#endif
 }
+
+#ifndef HAVE_PREAD
+static ssize_t pread(int fd, void* buf, size_t count, off_t offset) {
+    off_t orig_offset = lseek(fd, 0, SEEK_CUR);
+    if (orig_offset == (off_t)-1) return -1;
+    if (lseek(fd, offset, SEEK_CUR) == (off_t)-1) return -1;
+    ssize_t len = read(fd, buf, count);
+    if (len < 0) return len;
+    if (lseek(fd, orig_offset, SEEK_SET) == (off_t)-1) return -1;
+    return len;
+}
+#endif  // !HAVE_PREAD
 
 template <class Callback>
 static bool forEachLine(base::borrowed_fd fd, Callback&& cb) {
@@ -289,8 +317,14 @@ static bool forEachLine(base::borrowed_fd fd, Callback&& cb) {
             chunk.remove_prefix(lineEnd + 1);
         } while (!chunk.empty());
 
+#ifdef _MSC_VER
+        auto last_char_address = chunk.data() + chunk.size() - 1;
+        const auto remainingSize = readEnd - last_char_address;
+        memmove(buffer, last_char_address + 1, remainingSize);
+#else
         const auto remainingSize = readEnd - chunk.end();
         memmove(buffer, chunk.end(), remainingSize);
+#endif
         nextLine = buffer;
         nextRead = buffer + remainingSize;
     }

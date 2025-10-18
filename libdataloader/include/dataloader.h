@@ -55,6 +55,10 @@ using PageReadsWithUid = Span<const ReadInfoWithUid>;
 using RawMetadata = std::vector<char>;
 using DataBlocks = Span<const DataBlock>;
 
+#ifndef INCFS_DATA_FILE_BLOCK_SIZE
+#define INCFS_DATA_FILE_BLOCK_SIZE 4096
+#endif
+
 constexpr int kBlockSize = INCFS_DATA_FILE_BLOCK_SIZE;
 
 struct DataLoader {

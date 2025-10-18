@@ -15,7 +15,9 @@
  */
 #pragma once
 
+#if __has_include(<unistd.h>)
 #include <unistd.h>
+#endif
 
 #include <array>
 #include <chrono>
@@ -26,7 +28,13 @@
 #include <utility>
 #include <vector>
 
+#include <corecrt_io.h>
+
 #include "incfs_ndk.h"
+
+#ifndef INCFS_DATA_FILE_BLOCK_SIZE
+#define INCFS_DATA_FILE_BLOCK_SIZE 4096
+#endif
 
 namespace android::incfs {
 

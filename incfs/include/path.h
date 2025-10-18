@@ -17,11 +17,12 @@
 #pragma once
 
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
-#include <dirent.h>
+#include <utils/direct.h>
 
 namespace android::incfs::path {
 
@@ -107,10 +108,15 @@ inline auto openDir(const char* path) {
     return dir;
 }
 
+#ifndef _WIN32
+/**
+ * Sorry we cannot support fdopendir on windows. Please use the API above.
+ */
 inline auto openDir(int dirFd) {
     auto dir = std::unique_ptr<DIR, PathDirCloser>(::fdopendir(dirFd));
     return dir;
 }
+#endif
 
 template <class... Paths>
 std::string join(std::string&& first, std::string_view second, Paths&&... paths) {
